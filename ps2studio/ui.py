@@ -128,7 +128,8 @@ class PS2StudioApp:
         ttk.Radiobutton(graphics, text="Mesa (alternativa de software)", variable=self.software_var,
                         value=True, command=self._change_graphics,
                         state="normal" if self.software_engine else "disabled").pack(side="left")
-        ttk.Button(graphics, text="Ajustes de vídeo", command=self.open_video_settings).pack(side="right", padx=(8, 0))
+        self.video_settings_button = ttk.Button(graphics, text="Ajustes de vídeo", command=self.open_video_settings)
+        self.video_settings_button.pack(side="right", padx=(8, 0))
         profiles = ttk.Frame(outer)
         profiles.pack(fill="x", pady=(0, 8))
         ttk.Label(profiles, text="Perfil:").pack(side="left")
@@ -150,9 +151,14 @@ class PS2StudioApp:
         self.root.bind("<F5>", self._refresh_from_key)
         self.search_entry.bind("<Escape>", self._clear_search)
         self.search_var.trace_add("write", lambda *_: self._render_games())
-        ttk.Checkbutton(options, text="Pantalla completa", variable=self.fullscreen_var, command=self._save_options).pack(side="left", padx=(0, 9))
-        ttk.Checkbutton(options, text="Subcarpetas", variable=self.recursive_var, command=self._change_recursive).pack(side="left", padx=(0, 9))
-        ttk.Checkbutton(options, text="Solo favoritos", variable=self.favorites_only_var, command=self._render_games).pack(side="left")
+        filters = ttk.Frame(outer)
+        filters.pack(fill="x", pady=(0, 5))
+        ttk.Checkbutton(filters, text="Pantalla completa", variable=self.fullscreen_var, command=self._save_options).pack(side="left", padx=(0, 9))
+        ttk.Checkbutton(filters, text="Subcarpetas", variable=self.recursive_var, command=self._change_recursive).pack(side="left", padx=(0, 9))
+        self.favorites_filter = ttk.Checkbutton(filters, text="Solo favoritos",
+                                                variable=self.favorites_only_var, command=self._render_games)
+        self.favorites_filter.pack(side="left")
+        ttk.Label(filters, text="Ctrl+F Buscar  ·  F5 Actualizar", style="Sub.TLabel").pack(side="right")
 
         ttk.Label(outer, text="BIBLIOTECA DE JUEGOS", style="Section.TLabel").pack(anchor="w", pady=(2, 8))
         horizontal = ttk.Panedwindow(outer, orient="horizontal")
@@ -189,7 +195,7 @@ class PS2StudioApp:
 
         ttk.Label(details, text="CARÁTULA Y DETALLES", font=("Segoe UI", 11, "bold"), foreground="#79bfff").pack(anchor="w", pady=(0, 9))
         self.cover_label = tk.Label(details, text="SIN CARÁTULA", bg="#172c4b", fg="#d9e9ff",
-                                    font=("Segoe UI", 11, "bold"), width=29, height=13)
+                                    font=("Segoe UI", 11, "bold"), width=29, height=7)
         self.cover_label.pack(fill="both", pady=(0, 10))
         ttk.Label(details, textvariable=self.details_title, font=("Segoe UI", 13, "bold"),
                   wraplength=235).pack(anchor="w")
@@ -205,9 +211,9 @@ class PS2StudioApp:
         footer = ttk.Frame(outer)
         footer.pack(fill="x", pady=(12, 0))
         ttk.Label(footer, textvariable=self.status_var).pack(side="left")
-        ttk.Label(footer, text="Ctrl+F Buscar  ·  F5 Actualizar", style="Sub.TLabel").pack(side="left", padx=(15, 0))
         ttk.Button(footer, text="Web oficial Play!", command=lambda: webbrowser.open("https://purei.org/")).pack(side="right", padx=(8, 0))
-        ttk.Button(footer, text="Iniciar juego", style="Play.TButton", command=self.play_selected).pack(side="right")
+        self.play_button = ttk.Button(footer, text="Iniciar juego", style="Play.TButton", command=self.play_selected)
+        self.play_button.pack(side="right")
 
     def _focus_search(self, _event) -> str:
         self.search_entry.focus_set()
@@ -373,7 +379,7 @@ class PS2StudioApp:
         if game is None:
             self.details_title.set("Selecciona un juego")
             self.details_text.set("Las carátulas se guardan como rutas locales.")
-            self.cover_label.configure(image="", text="SIN CARÁTULA", width=29, height=13)
+            self.cover_label.configure(image="", text="SIN CARÁTULA", width=29, height=7)
             return
         self.details_title.set(game.title)
         self.details_text.set(
@@ -384,15 +390,15 @@ class PS2StudioApp:
             cover = validate_cover(requested) if requested else suggested_cover(game.path)
             if cover is not None:
                 photo = tk.PhotoImage(file=str(cover))
-                scale = max(1, (photo.width() + 239) // 240, (photo.height() + 279) // 280)
+                scale = max(1, (photo.width() + 239) // 240, (photo.height() + 189) // 190)
                 if scale > 1:
                     photo = photo.subsample(scale, scale)
                 self.cover_photo = photo
-                self.cover_label.configure(image=photo, text="", width=240, height=280)
+                self.cover_label.configure(image=photo, text="", width=240, height=190)
                 return
         except (CoverError, tk.TclError, OSError):
             pass
-        self.cover_label.configure(image="", text="SIN CARÁTULA", width=29, height=13)
+        self.cover_label.configure(image="", text="SIN CARÁTULA", width=29, height=7)
 
     def toggle_favorite(self) -> None:
         selection = self.tree.selection()

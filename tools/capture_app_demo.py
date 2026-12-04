@@ -53,7 +53,7 @@ def main() -> None:
         store = ConfigStore(folder / "settings.json")
         store.save(settings)
         root = tk.Tk()
-        root.geometry("1170x700+80+60")
+        root.geometry("950x650+0+0")
         app = PS2StudioApp(root, config_store=store)
         root.update_idletasks()
         root.update()
@@ -67,6 +67,17 @@ def main() -> None:
         root.update_idletasks()
         if len(app.visible) != 4 or app.empty_panel.winfo_ismapped():
             raise RuntimeError("Clear filters did not restore the populated library")
+        for widget in (app.video_settings_button, app.favorites_filter, app.play_button, app.search_entry):
+            left = widget.winfo_rootx() - root.winfo_rootx()
+            top = widget.winfo_rooty() - root.winfo_rooty()
+            if not widget.winfo_ismapped() or widget.winfo_width() < widget.winfo_reqwidth() and widget is not app.search_entry:
+                raise RuntimeError(f"Clipped or hidden control at 950x650: {widget}")
+            if left < 0 or top < 0 or left + widget.winfo_width() > root.winfo_width() or top + widget.winfo_height() > root.winfo_height():
+                raise RuntimeError(f"Control outside window at 950x650: {widget}")
+        print("Controls fit at the supported minimum size (950x650)")
+        root.geometry("1170x700+0+0")
+        root.update_idletasks()
+        root.update()
         first = next(
             (iid for iid, game in app.visible.items() if game.title == "Neon Circuit"), None
         )
@@ -78,6 +89,8 @@ def main() -> None:
         root.update()
         time.sleep(0.3)
         top_x, top_y = root.winfo_rootx(), root.winfo_rooty()
+        if top_x < 0 or top_y < 0 or top_x + root.winfo_width() > root.winfo_screenwidth() or top_y + root.winfo_height() > root.winfo_screenheight():
+            raise RuntimeError("The application screenshot would fall outside the virtual screen")
         image = ImageGrab.grab(
             bbox=(top_x, top_y, top_x + root.winfo_width(), top_y + root.winfo_height())
         )
