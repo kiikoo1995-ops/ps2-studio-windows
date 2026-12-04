@@ -100,6 +100,56 @@ def pe_file_version(data):
     return ".".join(str(x) for x in (ms >> 16, ms & 65535, ls >> 16, ls & 65535))
 
 
+def pe_imports(data):
+    def u16(o):
+        return struct.unpack_from("<H", data, o)[0]
+
+    def u32(o):
+        return struct.unpack_from("<I", data, o)[0]
+
+    try:
+        if data[:2] != b"MZ":
+            raise ValueError("not a PE file")
+        pe = u32(0x3c)
+        if data[pe:pe + 4] != b"PE\0\0":
+            raise ValueError("invalid PE signature")
+        coff, opt = pe + 4, pe + 24
+        is64 = u16(opt) == 0x20b
+        if not is64 and u16(opt) != 0x10b:
+            raise ValueError("unsupported PE optional header")
+        base = struct.unpack_from("<Q" if is64 else "<I", data, opt + (24 if is64 else 28))[0]
+        ddbase, secs = opt + (112 if is64 else 96), opt + u16(coff + 16)
+
+        def rva(addr):
+            for i in range(u16(coff + 2)):
+                size, vaddr, raw_size, raw = struct.unpack_from("<IIII", data, secs + i * 40 + 8)
+                if vaddr <= addr < vaddr + max(size, raw_size):
+                    return raw + addr - vaddr
+            return addr
+
+        imports = []
+        for num in (1, 13):
+            start, size = struct.unpack_from("<II", data, ddbase + num * 8)
+            if not start or not size:
+                continue
+            start = rva(start)
+            step = 20 if num == 1 else 32
+            if start < 0 or start + size > len(data):
+                raise ValueError("PE import table out of file bounds")
+            for p in range(start, start + size, step):
+                vals = struct.unpack_from("<" + "I" * (step // 4), data, p)
+                if not any(vals):
+                    break
+                addr = vals[3] if num == 1 else vals[1] if vals[0] & 1 else vals[1] - base
+                offset = rva(addr)
+                if offset < 0 or offset >= len(data):
+                    raise ValueError("invalid PE import name address")
+                imports.append(data[offset:data.index(0, offset)].decode("ascii").lower())
+        return sorted(set(imports))
+    except (struct.error, UnicodeError) as exc:
+        raise ValueError(f"malformed PE import table: {exc}") from exc
+
+
 def qt_sdk_match(path, data, sdk_root, expected_qt):
     prefix = "engine/play/"
     if not path.startswith(prefix) or not path.lower().endswith(".dll"):
@@ -196,10 +246,12 @@ def scan(data, expected=None, inventory_only=False, qt_root=None, expected_qt=No
         if missing:
             raise ValueError(f"required candidate files absent: {', '.join(sorted(missing))}")
         bad = sorted(path for path in files if prohibited(path))
-        records, qt_inventory = {}, {}
+        records, qt_inventory, import_graph = {}, {}, {}
         for path, item in sorted(files.items()):
             entry = z.read(item)
             records[path] = {"size": item.file_size, "sha256": sha(entry)}
+            if PurePosixPath(path).suffix.lower() in {".exe", ".dll"}:
+                import_graph[path] = pe_imports(entry)
             note = qt_sdk_match(path, entry, qt_root, expected_qt)
             if note is not None:
                 qt_inventory[path] = note
@@ -213,8 +265,16 @@ def scan(data, expected=None, inventory_only=False, qt_root=None, expected_qt=No
         binaries.update("PS2Studio.exe::" + p for p,v in embedded["entries"].items()
                         if "stored_sha256" in v)
         blockers = verify_release(z, files, binaries)
+        app_local = {p[len("engine/play/"):].casefold() for p in files
+                     if p.startswith("engine/play/") and "/" not in p[len("engine/play/"):]}
+        missing_vc = sorted({dll for path, imports in import_graph.items()
+                             if path.startswith("engine/play/")
+                             for dll in imports
+                             if dll.startswith(("msvcp", "vcruntime", "concrt")) and dll not in app_local})
+        if missing_vc:
+            blockers.append("native engine MSVC runtime not app-local: " + ", ".join(missing_vc))
     return {"zip_sha256": digest, "files": records, "pyinstaller": embedded,
-            "binaries_to_attribute": sorted(binaries), "qt_sdk_inventory": qt_inventory, "release_blockers": blockers,
+            "binaries_to_attribute": sorted(binaries), "qt_sdk_inventory": qt_inventory, "pe_import_graph": import_graph, "release_blockers": blockers,
             "license_gate_passed": not blockers, "inventory_only": inventory_only}
 
 
