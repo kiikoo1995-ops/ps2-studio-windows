@@ -74,3 +74,6 @@ No se incluyen ROMs, juegos, BIOS ni carátulas comerciales. Presupuesto: 0 €.
 capturas reales de homebrew y FPS sobre hardware Windows, comprobar controles,
 sonido y errores con archivos propios. No fusionar el PR #7 ni reemplazar
 la versión `preview` sin esas verificaciones.
+
+Para conocer los artefactos verificados, las limitaciones y las puertas de publicación,
+consulta [Aceptación de la edición independiente](docs/PLAY_RELEASE_ACCEPTANCE.md).
