@@ -162,7 +162,6 @@ class PS2StudioApp:
 
         ttk.Label(outer, text="BIBLIOTECA DE JUEGOS", style="Section.TLabel").pack(anchor="w", pady=(2, 8))
         horizontal = ttk.Panedwindow(outer, orient="horizontal")
-        horizontal.pack(fill="both", expand=True)
         panel = ttk.Frame(horizontal)
         horizontal.add(panel, weight=3)
         details = ttk.Frame(horizontal, padding=(12, 4))
@@ -209,11 +208,13 @@ class PS2StudioApp:
                   foreground="#91a8cd", wraplength=235).pack(anchor="w", pady=(12, 0))
 
         footer = ttk.Frame(outer)
-        footer.pack(fill="x", pady=(12, 0))
-        ttk.Label(footer, textvariable=self.status_var).pack(side="left")
+        # Reserve the launch controls before the expandable library takes the remaining height.
+        footer.pack(side="bottom", fill="x", pady=(12, 0))
         ttk.Button(footer, text="Web oficial Play!", command=lambda: webbrowser.open("https://purei.org/")).pack(side="right", padx=(8, 0))
         self.play_button = ttk.Button(footer, text="Iniciar juego", style="Play.TButton", command=self.play_selected)
         self.play_button.pack(side="right")
+        ttk.Label(footer, textvariable=self.status_var).pack(side="left", fill="x", expand=True)
+        horizontal.pack(fill="both", expand=True)
 
     def _focus_search(self, _event) -> str:
         self.search_entry.focus_set()

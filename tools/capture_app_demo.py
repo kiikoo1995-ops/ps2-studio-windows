@@ -70,7 +70,7 @@ def main() -> None:
         for widget in (app.video_settings_button, app.favorites_filter, app.play_button, app.search_entry):
             left = widget.winfo_rootx() - root.winfo_rootx()
             top = widget.winfo_rooty() - root.winfo_rooty()
-            if not widget.winfo_ismapped() or widget.winfo_width() < widget.winfo_reqwidth() and widget is not app.search_entry:
+            if not widget.winfo_ismapped() or (widget is not app.search_entry and widget.winfo_width() < widget.winfo_reqwidth()):
                 raise RuntimeError(f"Clipped or hidden control at 950x650: {widget}")
             if left < 0 or top < 0 or left + widget.winfo_width() > root.winfo_width() or top + widget.winfo_height() > root.winfo_height():
                 raise RuntimeError(f"Control outside window at 950x650: {widget}")
