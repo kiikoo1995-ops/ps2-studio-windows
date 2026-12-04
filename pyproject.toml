@@ -1,13 +1,14 @@
 [project]
 name = "ps2-studio"
-version = "0.3.0"
-description = "Offline Windows game-library launcher for PCSX2"
+version = "0.4.0.dev0"
+description = "Biblioteca local de PS2 Studio para Windows con el motor experimental Play!"
 requires-python = ">=3.11"
 license = {text = "MIT"}
 authors = [{name = "PS2 Studio contributors"}]
 
 [project.urls]
-"PCSX2" = "https://pcsx2.net/"
+"Repositorio" = "https://github.com/kiikoo1995-ops/ps2-studio-windows"
+"Motor Play!" = "https://github.com/jpd002/Play-"
 
 [build-system]
 requires = ["setuptools>=68"]
