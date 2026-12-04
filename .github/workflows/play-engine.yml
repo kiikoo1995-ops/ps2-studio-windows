@@ -7,6 +7,7 @@ on:
       - 'tools/patch_play_profiles.py'
       - 'tools/verify_play_homebrew.ps1'
       - 'tools/play-engine.lock.json'
+      - 'app.py'
       - 'ps2studio/**'
       - 'tests/**'
       - '.github/workflows/play-package.yml'
@@ -141,25 +142,8 @@ jobs:
         shell: pwsh
         timeout-minutes: 5
         run: |
-          try { ./tools/verify_play_homebrew.ps1 -Demo cubes_demo }
-          catch {
-            if ($_.Exception.Message -notmatch 'GUEST_FRAME_BLACK_OR_STATIC|GUEST_FRAME_MISSING') { throw }
-            Write-Warning "Cubes demo failed visual validation: $_. Trying independent MIT console demo."
-            ./tools/verify_play_homebrew.ps1 -Demo console_demo
-          }
-      - name: Upload homebrew diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Play-homebrew-smoke-diagnostics
-          path: |
-            homebrew-test/*/elf-boot-confirmed.txt
-            homebrew-test/*/guest-frame.bmp
-            homebrew-test/*/guest-frame.bmp.log
-            homebrew-test/*/guest-frame.bmp.flips.tsv
-            homebrew-test/*/guest-stats.tsv
-          if-no-files-found: warn
-          retention-days: 3
+          ./tools/verify_play_homebrew.ps1 -Demo cubes_demo
+          ./tools/verify_play_homebrew.ps1 -Demo console_demo
       - name: Remove native symbols from staged distribution
         shell: pwsh
         run: Get-ChildItem engine/play -Recurse -File -Filter '*.pdb' | Remove-Item -Force
@@ -182,6 +166,46 @@ jobs:
           Copy-Item engine dist/engine -Recurse
           Compress-Archive -Path dist/PS2Studio.exe,dist/engine -DestinationPath PS2Studio-Play-internal.zip
           Get-FileHash PS2Studio-Play-internal.zip -Algorithm SHA256
+      - name: Verify the extracted package launches its exact bundled Play! engine
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'PS2 Studio extracted test'
+          Expand-Archive -LiteralPath 'PS2Studio-Play-internal.zip' -DestinationPath $root
+          $native = Join-Path $root 'engine/play'
+          foreach ($relative in @('PS2Studio.exe', 'engine/play/Play.exe', 'engine/play/Play-LICENSE.txt', 'engine/play/platforms/qwindows.dll')) {
+            if (!(Test-Path -LiteralPath (Join-Path $root $relative) -PathType Leaf)) { throw "Package missing $relative" }
+          }
+          if (Get-ChildItem -LiteralPath $root -File -Recurse | Where-Object { $_.Name -match '(?i)^pcsx2|\.elf$|\.iso$|\.pdb$' }) {
+            throw 'Unexpected PCSX2, game image or debug symbols in bundle'
+          }
+          if (Get-Command 'pcsx2.exe','pcsx2-qt.exe' -ErrorAction SilentlyContinue) { throw 'Runner has PCSX2 on PATH' }
+          foreach ($dll in @('opengl32.dll', 'libgallium_wgl.dll')) {
+            if (Test-Path -LiteralPath (Join-Path $native $dll)) { throw 'Test-only Mesa leaked into ZIP' }
+          }
+          $software = Join-Path $root 'engine/play-mesa'
+          if (Test-Path -LiteralPath $software) { throw 'Unexpected packaged software renderer' }
+          Copy-Item -LiteralPath $native -Destination $software -Recurse
+          foreach ($dll in @('opengl32.dll', 'libgallium_wgl.dll')) {
+            $source = Join-Path $env:RUNNER_TEMP "ps2studio-mesa-25.2.0-msvc/x64/$dll"
+            Copy-Item -LiteralPath $source -Destination (Join-Path $software $dll)
+          }
+          ./tools/verify_play_homebrew.ps1 -Demo cubes_demo -CaseName packaged-cubes -EnginePath (Join-Path $software 'Play.exe') -LauncherPath (Join-Path $root 'PS2Studio.exe')
+          Write-Host 'PACKAGE_LIMITATION: extracted frontend verified using temporary Mesa; unmodified ZIP requires native graphics.'
+      - name: Upload homebrew diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Play-homebrew-smoke-diagnostics
+          path: |
+            homebrew-test/*/elf-boot-confirmed.txt
+            homebrew-test/*/guest-frame.bmp
+            homebrew-test/*/guest-frame.bmp.log
+            homebrew-test/*/guest-frame.bmp.flips.tsv
+            homebrew-test/*/guest-stats.tsv
+          if-no-files-found: warn
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         with:
           name: Play-engine-internal-test

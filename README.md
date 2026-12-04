@@ -12,7 +12,7 @@ No confundir la descarga pública `preview` con el motor experimental Play!.
 - Inicio de un juego ISO con `Play.exe --disc archivo.iso`.
 - Inicio de homebrew PS2 ELF con `Play.exe --elf archivo.elf`.
 - Detecta Play! en `engine/play/Play.exe` (GPU nativa) y
-  `engine/play-mesa/Play.exe` (fallback Mesa local). No usa instalaciones de PCSX2.
+  `engine/play-mesa/Play.exe` (Mesa local opcional, solo si está instalado junto al programa). No usa instalaciones de PCSX2.
 - Perfiles de resolución interna: auto/velocidad 1x, equilibrado 2x,
   calidad 4x, ultra 8x para OpenGL con GPU nativa.
 - Mesa (renderizado software CPU) limitado a 1x, para no forzar escalado costoso.
@@ -43,7 +43,8 @@ además de revisar las licencias de las bibliotecas distribuidas.
 La aplicación sola, ejecutada con `python app.py`, no incluye Play!
 si no existe `engine/play/Play.exe` junto al ejecutable o a la raíz del
 repositorio. La CI experimental prepara una distribución completa para pruebas
-internas con las dos opciones de motor. No bajar ni ejecutar archivos de
+internas con Play! nativo. Mesa moderno se añade temporalmente a una copia de
+prueba para validar el renderizado en CI y **no se distribuye** en este ZIP. No bajar ni ejecutar archivos de
 juegos de origen dudoso; utiliza homebrew libre o tus propios archivos legítimos.
 
 1. En GitHub → Actions abre «Experimental Play! engine build» en la rama
@@ -51,7 +52,9 @@ juegos de origen dudoso; utiliza homebrew libre o tus propios archivos legítimo
 2. Descarga el ZIP experimental completo de esa ejecución (no el ZIP estable).
 3. Extrae el directorio entero. No copies solo `PS2Studio.exe`.
 4. Abre PS2 Studio, añade una carpeta de ISO/ELF, configura el modo de gráficos
-   que soporte tu equipo y utiliza **Iniciar juego**.
+   que soporte tu equipo y utiliza **Iniciar juego**. También se puede llamar
+   `PS2Studio.exe --boot "ruta al archivo.elf" --profile auto`. No pases `--mesa`
+   si no dispones de un motor Mesa local.
 5. Los controles, gráficos y audio dependen del motor Play! y del dispositivo.
 
 ## Pruebas locales
