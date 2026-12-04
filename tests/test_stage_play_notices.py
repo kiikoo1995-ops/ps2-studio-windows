@@ -100,7 +100,7 @@ class StageNoticesTests(unittest.TestCase):
             self.assertEqual(manifest["components"]["msvc"]["version"], "14.44.35208")
 
     def test_identical_internal_notice_is_accepted_but_not_overwritten(self):
-        for existing, allowed in ((b"Notices", True), (b"Mismatched notice", False)):
+        for existing, allowed in ((b"Notices", True), (b"Notices\r\n", False), (b"Mismatched notice", False)):
             with self.subTest(allowed=allowed):
                 incoming, review, root, source, audited, _data = fixture(existing)
                 with patch.object(stage, "scan", audited), patch.object(stage, "pe_file_version", return_value="14.44.35211.0"):
@@ -111,6 +111,14 @@ class StageNoticesTests(unittest.TestCase):
                         result = stage.stage(incoming, review, root, None, source)
                         with zipfile.ZipFile(io.BytesIO(result)) as archive:
                             self.assertEqual(archive.read("NOTICE.md"), existing)
+
+    def test_windows_checkout_line_endings_preserve_unchanged_notice_bytes(self):
+        incoming, review, root, source, audited, _data = fixture(b"Notice\r\nline\r\n")
+        root.data["NOTICE.md"] = b"Notice\nline\n"
+        with patch.object(stage, "scan", audited), patch.object(stage, "pe_file_version", return_value="14.44.35211.0"):
+            result = stage.stage(incoming, review, root, None, source)
+        with zipfile.ZipFile(io.BytesIO(result)) as archive:
+            self.assertEqual(archive.read("NOTICE.md"), b"Notice\r\nline\r\n")
 
     def test_unknown_binary_and_toolchain_changes_fail_even_if_hashes_match(self):
         incoming, review, *_other, audited, _data = fixture()

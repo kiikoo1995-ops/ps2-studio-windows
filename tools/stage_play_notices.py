@@ -253,9 +253,12 @@ def stage(candidate, review, root, sdk, source_dir):
         files = members(incoming)
         verify_crt(incoming, before, review, owner_map)
         for path in sorted(set(additions).intersection(files)):
+            present = incoming.read(files[path])
+            # Windows checkout changes line endings, not the underlying legal text.
             if (path in {"licenses/THIRD_PARTY.json", "licenses/Qt-SOURCE-PACKAGE.json"}
-                    or incoming.read(files[path]) != additions[path]):
+                    or present.replace(b"\r\n", b"\n") != additions[path].replace(b"\r\n", b"\n")):
                 raise ValueError(f"refusing to overwrite preexisting release data: {path}")
+            additions[path] = present
         for path in sorted(set(files) | set(additions)):
             info = zipfile.ZipInfo(path, date_time=(1980, 1, 1, 0, 0, 0))
             archive.writestr(info, additions[path] if path in additions else incoming.read(files[path]),
