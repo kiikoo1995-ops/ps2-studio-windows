@@ -57,6 +57,16 @@ def main() -> None:
         app = PS2StudioApp(root, config_store=store)
         root.update_idletasks()
         root.update()
+        if len(app.visible) != 4 or app.empty_panel.winfo_ismapped():
+            raise RuntimeError("The populated library did not display all four demo titles")
+        app.search_var.set("ZZZ-no-demo-match")
+        root.update_idletasks()
+        if app.visible or not app.empty_panel.winfo_ismapped() or app.empty_action.cget("text") != "Quitar filtros":
+            raise RuntimeError("Searching for a missing title must show the clear-filters action")
+        app.empty_action.invoke()
+        root.update_idletasks()
+        if len(app.visible) != 4 or app.empty_panel.winfo_ismapped():
+            raise RuntimeError("Clear filters did not restore the populated library")
         first = next(
             (iid for iid, game in app.visible.items() if game.title == "Neon Circuit"), None
         )
