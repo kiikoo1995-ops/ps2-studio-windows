@@ -252,8 +252,10 @@ def stage(candidate, review, root, sdk, source_dir):
     with zipfile.ZipFile(io.BytesIO(candidate)) as incoming, zipfile.ZipFile(out, "w") as archive:
         files = members(incoming)
         verify_crt(incoming, before, review, owner_map)
-        if set(additions).intersection(files):
-            raise ValueError("candidate already contains staged notices; do not overwrite")
+        for path in sorted(set(additions).intersection(files)):
+            if (path in {"licenses/THIRD_PARTY.json", "licenses/Qt-SOURCE-PACKAGE.json"}
+                    or incoming.read(files[path]) != additions[path]):
+                raise ValueError(f"refusing to overwrite preexisting release data: {path}")
         for path in sorted(set(files) | set(additions)):
             info = zipfile.ZipInfo(path, date_time=(1980, 1, 1, 0, 0, 0))
             archive.writestr(info, additions[path] if path in additions else incoming.read(files[path]),
