@@ -85,6 +85,43 @@ def pyinstaller_entries(exe):
             "entries": paths}
 
 
+def pe_file_version(data):
+    # FILEVERSION in a VS_VERSION_INFO resource, not a string or product label.
+    key = "VS_VERSION_INFO".encode("utf-16le") + b"\0\0"
+    start = data.find(key)
+    if start < 0:
+        return None
+    pos = (start + len(key) + 3) & ~3
+    if pos + 24 > len(data):
+        return None
+    signature, structure_version, ms, ls = struct.unpack_from("<IIII", data, pos)
+    if signature != 0xFEEF04BD or structure_version != 0x00010000:
+        return None
+    return ".".join(str(x) for x in (ms >> 16, ms & 65535, ls >> 16, ls & 65535))
+
+
+def qt_sdk_match(path, data, sdk_root, expected_qt):
+    prefix = "engine/play/"
+    if not path.startswith(prefix) or not path.lower().endswith(".dll"):
+        return None
+    tail = path[len(prefix):]
+    base = PurePosixPath(tail).name
+    mandatory = len(PurePosixPath(tail).parts) > 1 or base.startswith("Qt5")
+    helper = base.casefold() in {"libegl.dll", "libglesv2.dll", "opengl32sw.dll", "d3dcompiler_47.dll"}
+    if not mandatory and not helper:
+        return None
+    version = pe_file_version(data)
+    if mandatory and expected_qt is not None and version != expected_qt:
+        raise ValueError(f"{path}: Qt version {version!r}, expected {expected_qt}")
+    note = {"file_version": version}
+    if sdk_root is not None:
+        source = (sdk_root / "plugins" / tail if "/" in tail else sdk_root / "bin" / tail)
+        if not source.is_file() or source.stat().st_size != len(data) or sha(source.read_bytes()) != sha(data):
+            raise ValueError(f"{path}: binary differs from supplied Qt SDK: {source}")
+        note["byte_match"] = True
+    return note
+
+
 def prohibited(name):
     path = PurePosixPath(name)
     return (path.suffix.lower() in FORBIDDEN or
@@ -141,7 +178,7 @@ def verify_release(z, files, binaries):
     return errors
 
 
-def scan(data, expected=None, inventory_only=False):
+def scan(data, expected=None, inventory_only=False, qt_root=None, expected_qt=None, expected_python=None):
     if len(data) > MAX_MEMBER:
         raise ValueError("archive exceeds inventory limits")
     with zipfile.ZipFile(io.BytesIO(data)) as wrapper:
@@ -159,9 +196,16 @@ def scan(data, expected=None, inventory_only=False):
         if missing:
             raise ValueError(f"required candidate files absent: {', '.join(sorted(missing))}")
         bad = sorted(path for path in files if prohibited(path))
-        records = {path: {"size": item.file_size, "sha256": sha(z.read(item))}
-                   for path, item in sorted(files.items())}
+        records, qt_inventory = {}, {}
+        for path, item in sorted(files.items()):
+            entry = z.read(item)
+            records[path] = {"size": item.file_size, "sha256": sha(entry)}
+            note = qt_sdk_match(path, entry, qt_root, expected_qt)
+            if note is not None:
+                qt_inventory[path] = note
         embedded = pyinstaller_entries(z.read(files["PS2Studio.exe"]))
+        if expected_python is not None and embedded["python_abi"] != expected_python:
+            raise ValueError(f"unmatched Python ABI: {embedded['python_abi']}")
         bad += ["PS2Studio.exe::" + path for path in embedded["entries"] if prohibited(path)]
         if bad:
             raise ValueError(f"prohibited package contents: {', '.join(bad)}")
@@ -170,7 +214,7 @@ def scan(data, expected=None, inventory_only=False):
                         if "stored_sha256" in v)
         blockers = verify_release(z, files, binaries)
     return {"zip_sha256": digest, "files": records, "pyinstaller": embedded,
-            "binaries_to_attribute": sorted(binaries), "release_blockers": blockers,
+            "binaries_to_attribute": sorted(binaries), "qt_sdk_inventory": qt_inventory, "release_blockers": blockers,
             "license_gate_passed": not blockers, "inventory_only": inventory_only}
 
 
@@ -178,13 +222,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("zip", type=Path)
     parser.add_argument("--expected-sha256")
+    parser.add_argument("--expected-qt", help="exact PE file version, e.g. 5.15.2.0")
+    parser.add_argument("--expected-python", type=int, help="numeric ABI, e.g. 312")
+    parser.add_argument("--qt-root", type=Path,
+                        help="compare packaged Qt bytes with the installed SDK bin/plugins")
     parser.add_argument("--inventory-only", action="store_true",
                         help="report missing release notices without failing on them")
     args = parser.parse_args()
     try:
         if args.zip.stat().st_size > MAX_MEMBER:
             raise ValueError("archive exceeds inventory limits")
-        result = scan(args.zip.read_bytes(), args.expected_sha256, args.inventory_only)
+        result = scan(args.zip.read_bytes(), args.expected_sha256, args.inventory_only,
+                      args.qt_root, args.expected_qt, args.expected_python)
     except (OSError, ValueError, UnicodeError, zipfile.BadZipFile) as exc:
         print(f"Release audit failed: {exc}", file=sys.stderr)
         return 2
