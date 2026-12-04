@@ -7,7 +7,10 @@ on:
       - 'tools/patch_play_profiles.py'
       - 'tools/verify_play_homebrew.ps1'
       - 'tools/play-engine.lock.json'
+      - 'tools/stage_windows_runtime.ps1'
       - 'app.py'
+      - 'licenses/**'
+      - 'tools/audit_play_package.py'
       - 'ps2studio/**'
       - 'tests/**'
       - '.github/workflows/play-package.yml'
@@ -42,7 +45,7 @@ jobs:
           arch: win64_msvc2019_64
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.12.10'
       - name: Apply verified-source graphics profile hook
         run: python tools/patch_play_profiles.py upstream-play
       - name: Prepare free Vulkan SDK
@@ -71,6 +74,9 @@ jobs:
           if (!(Test-Path engine/play/platforms/qwindows.dll)) { throw 'Qt Windows platform plugin missing' }
           Set-Content engine/play/ps2studio-profile-v1.txt 'Graphics profiles v1; Vulkan build enabled'
           Get-FileHash engine/play/Play.exe -Algorithm SHA256
+      - name: Stage official app-local x64 CRT and trim unused graphics helpers
+        shell: pwsh
+        run: ./tools/stage_windows_runtime.ps1 -EngineDirectory engine/play -QtRoot $env:QT_ROOT_DIR
       - name: Stage pinned Mesa llvmpipe for Windows test only
         shell: pwsh
         timeout-minutes: 5
@@ -159,13 +165,33 @@ jobs:
         run: |
           python -m unittest discover -s tests -v
           if ($LASTEXITCODE -ne 0) { throw 'Unit tests failed' }
-          python -m pip install pyinstaller
+          python -m pip install pyinstaller==6.22.3 pyinstaller-hooks-contrib==2026.10
           if ($LASTEXITCODE -ne 0) { throw 'PyInstaller install failed' }
           python -m PyInstaller --noconfirm --onefile --windowed --name PS2Studio app.py
           if ($LASTEXITCODE -ne 0) { throw 'Application build failed' }
           Copy-Item engine dist/engine -Recurse
-          Compress-Archive -Path dist/PS2Studio.exe,dist/engine -DestinationPath PS2Studio-Play-internal.zip
-          Get-FileHash PS2Studio-Play-internal.zip -Algorithm SHA256
+          $contents = @('dist/PS2Studio.exe', 'dist/engine')
+          if (Test-Path -LiteralPath 'tools/audit_play_package.py' -PathType Leaf) {
+            Copy-Item -LiteralPath licenses -Destination dist/licenses -Recurse
+            Copy-Item -LiteralPath LICENSE,NOTICE.md -Destination dist
+            $contents += @('dist/LICENSE', 'dist/NOTICE.md', 'dist/licenses')
+          }
+          $archive = 'PS2Studio-Play-internal.zip'
+          Compress-Archive -Path $contents -DestinationPath $archive
+          $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+          Write-Host "PACKAGE_SHA256 $hash"
+          if (!(Test-Path -LiteralPath 'tools/audit_play_package.py' -PathType Leaf)) {
+            Write-Host 'INTERNAL_ONLY: release audit tooling not present on this branch'
+          } else {
+            $audit = @('tools/audit_play_package.py', $archive, '--expected-sha256', $hash, '--expected-qt', '5.15.2.0',
+                       '--expected-python', '312', '--qt-root', $env:QT_ROOT_DIR)
+            if (!(Test-Path -LiteralPath 'licenses/THIRD_PARTY.json' -PathType Leaf)) {
+              Write-Warning 'INTERNAL_ONLY: exact THIRD_PARTY.json is missing; inventory cannot certify a release'
+              $audit += '--inventory-only'
+            }
+            python @audit | Set-Content -LiteralPath PS2Studio-Play-package-audit.json -Encoding utf8
+            if ($LASTEXITCODE -ne 0) { throw 'Packaged binaries failed the release audit' }
+          }
       - name: Verify the extracted package launches its exact bundled Play! engine
         shell: pwsh
         timeout-minutes: 5
@@ -174,15 +200,22 @@ jobs:
           $root = Join-Path $env:RUNNER_TEMP 'PS2 Studio extracted test'
           Expand-Archive -LiteralPath 'PS2Studio-Play-internal.zip' -DestinationPath $root
           $native = Join-Path $root 'engine/play'
-          foreach ($relative in @('PS2Studio.exe', 'engine/play/Play.exe', 'engine/play/Play-LICENSE.txt', 'engine/play/platforms/qwindows.dll')) {
+          foreach ($relative in @('PS2Studio.exe', 'engine/play/Play.exe', 'engine/play/Play-LICENSE.txt', 'engine/play/MSVC-REDIST.json', 'engine/play/platforms/qwindows.dll')) {
             if (!(Test-Path -LiteralPath (Join-Path $root $relative) -PathType Leaf)) { throw "Package missing $relative" }
           }
           if (Get-ChildItem -LiteralPath $root -File -Recurse | Where-Object { $_.Name -match '(?i)^pcsx2|\.elf$|\.iso$|\.pdb$' }) {
             throw 'Unexpected PCSX2, game image or debug symbols in bundle'
           }
           if (Get-Command 'pcsx2.exe','pcsx2-qt.exe' -ErrorAction SilentlyContinue) { throw 'Runner has PCSX2 on PATH' }
-          foreach ($dll in @('opengl32.dll', 'libgallium_wgl.dll')) {
-            if (Test-Path -LiteralPath (Join-Path $native $dll)) { throw 'Test-only Mesa leaked into ZIP' }
+          foreach ($dll in @('opengl32.dll', 'libgallium_wgl.dll', 'libEGL.dll', 'libGLESv2.dll', 'd3dcompiler_47.dll', 'opengl32sw.dll')) {
+            if (Test-Path -LiteralPath (Join-Path $native $dll)) { throw "Unexpected fallback graphics library in ZIP: $dll" }
+          }
+          $manifest = Get-Content -LiteralPath (Join-Path $native 'MSVC-REDIST.json') -Raw | ConvertFrom-Json
+          foreach ($entry in $manifest.files) {
+            $dll = Join-Path $native $entry.file
+            if ((Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash -ne $entry.sha256) {
+              throw "App-local CRT digest mismatch in extracted bundle: $($entry.file)"
+            }
           }
           $software = Join-Path $root 'engine/play-mesa'
           if (Test-Path -LiteralPath $software) { throw 'Unexpected packaged software renderer' }
@@ -191,7 +224,7 @@ jobs:
             $source = Join-Path $env:RUNNER_TEMP "ps2studio-mesa-25.2.0-msvc/x64/$dll"
             Copy-Item -LiteralPath $source -Destination (Join-Path $software $dll)
           }
-          ./tools/verify_play_homebrew.ps1 -Demo cubes_demo -CaseName packaged-cubes -EnginePath (Join-Path $software 'Play.exe') -LauncherPath (Join-Path $root 'PS2Studio.exe')
+          ./tools/verify_play_homebrew.ps1 -Demo cubes_demo -CaseName packaged-cubes -EnginePath (Join-Path $software 'Play.exe') -LauncherPath (Join-Path $root 'PS2Studio.exe') -RequireAppLocalRuntime
           Write-Host 'PACKAGE_LIMITATION: extracted frontend verified using temporary Mesa; unmodified ZIP requires native graphics.'
       - name: Upload homebrew diagnostics
         if: always()
@@ -212,6 +245,7 @@ jobs:
           path: |
             engine/play/
             PS2Studio-Play-internal.zip
+            PS2Studio-Play-package-audit.json
           if-no-files-found: error
           retention-days: 3
 

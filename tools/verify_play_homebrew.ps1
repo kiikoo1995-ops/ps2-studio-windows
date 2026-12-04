@@ -4,6 +4,7 @@ param(
   [string]$EnginePath = 'engine/play/Play.exe',
   [string]$LauncherPath,
   [switch]$Native,
+  [switch]$RequireAppLocalRuntime,
   [ValidateSet(1,2,4,8)][int]$Scale = 1,
   [ValidateRange(15,600)][int]$DurationSeconds = 35
 )
@@ -83,6 +84,15 @@ try {
   }
   if ($engine.MainWindowHandle -eq 0 -or !$engine.Responding) { throw 'Play window not responsive' }
   $modules = @($engine.Modules)
+  if ($RequireAppLocalRuntime) {
+    foreach ($dll in @('msvcp140.dll','msvcp140_1.dll','vcruntime140.dll','vcruntime140_1.dll')) {
+      $expectedPath = Join-Path $dir $dll
+      if (!($modules | Where-Object { $_.FileName -eq $expectedPath })) {
+        throw "App-local VC runtime was not loaded from the packaged engine: $dll"
+      }
+    }
+    Write-Host 'PACKAGED_APP_LOCAL_MSVC_PASS: all four runtime modules loaded from bundled Play!'
+  }
   if ($Native) {
     $systemGl = Join-Path $env:SystemRoot 'System32/opengl32.dll'
     if (!($modules | Where-Object { $_.FileName -eq $systemGl })) { throw 'Native OpenGL loader not loaded' }
