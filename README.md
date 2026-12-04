@@ -1,4 +1,14 @@
-# PS2 Studio · Versión preliminar 0.3.0
+# PS2 Studio para Windows
+
+**Descarga recomendada: PS2 Studio 0.4.0 RC1 (Windows x64).** Incluye el motor Play! y no necesita PCSX2. Es una versión preliminar: se comprobó OpenGL a 1× con una demo libre; Vulkan en ejecución y la compatibilidad con juegos comerciales no están validados. No incluye BIOS ni juegos.
+
+[Descargar ZIP de Play! RC1](https://github.com/kiikoo1995-ops/ps2-studio-windows/releases/download/v0.4.0-rc.1/PS2Studio-Windows-x64.zip) · [SHA-256](https://github.com/kiikoo1995-ops/ps2-studio-windows/releases/download/v0.4.0-rc.1/PS2Studio-Windows-x64.zip.sha256) · [Notas y fuentes](https://github.com/kiikoo1995-ops/ps2-studio-windows/releases/tag/v0.4.0-rc.1) · [Web oficial](https://ps2-studio-windows.kiikoo1995.workers.dev/descargar/)
+
+Descomprime el ZIP completo y abre `PS2Studio.exe`. Para compilar la edición con Play!, consulta el [código de la etiqueta RC1](https://github.com/kiikoo1995-ops/ps2-studio-windows/tree/v0.4.0-rc.1).
+
+## Edición anterior 0.3.0: lanzador para PCSX2
+
+Las instrucciones que siguen corresponden al código de la rama `main` y a la descarga anterior `preview`, no a la RC1 de Play!.
 
 **PS2 Studio** es una aplicación independiente para Windows que organiza una
 biblioteca de juegos PS2 y los ejecuta mediante una instalación separada de
