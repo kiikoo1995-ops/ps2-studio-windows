@@ -36,7 +36,7 @@ class Node:
         return io.BytesIO(self.read_bytes())
 
 
-def fixture():
+def fixture(existing_notice=None):
     root = {"LICENSE": b"MIT", "NOTICE.md": b"Notices"}
     for n in stage.PLAY_CORE + ("PyInstaller-6.22.3-COPYING.txt", "Microsoft-VC143-CRT-NOTICE.md") + stage.QT_NOTICES:
         root["licenses/" + n] = n.encode()
@@ -58,6 +58,8 @@ def fixture():
                    "publisher": "CN=Microsoft Corporation", "thumbprint": "a" * 40}
                   for p in sorted(stage.CRT)]}
     data[prefix + "MSVC-REDIST.json"] = stage.json_bytes(record)
+    if existing_notice is not None:
+        data["NOTICE.md"] = existing_notice
     content = io.BytesIO()
     with zipfile.ZipFile(content, "w") as archive:
         for path, value in data.items():
@@ -96,6 +98,19 @@ class StageNoticesTests(unittest.TestCase):
             self.assertEqual(manifest["binary_components"]["engine/play/Play.exe"], "play")
             self.assertEqual(manifest["binary_sha256"], review["binary_sha256"])
             self.assertEqual(manifest["components"]["msvc"]["version"], "14.44.35208")
+
+    def test_identical_internal_notice_is_accepted_but_not_overwritten(self):
+        for existing, allowed in ((b"Notices", True), (b"Mismatched notice", False)):
+            with self.subTest(allowed=allowed):
+                incoming, review, root, source, audited, _data = fixture(existing)
+                with patch.object(stage, "scan", audited), patch.object(stage, "pe_file_version", return_value="14.44.35211.0"):
+                    if not allowed:
+                        with self.assertRaisesRegex(ValueError, "preexisting release data: NOTICE"):
+                            stage.stage(incoming, review, root, None, source)
+                    else:
+                        result = stage.stage(incoming, review, root, None, source)
+                        with zipfile.ZipFile(io.BytesIO(result)) as archive:
+                            self.assertEqual(archive.read("NOTICE.md"), existing)
 
     def test_unknown_binary_and_toolchain_changes_fail_even_if_hashes_match(self):
         incoming, review, *_other, audited, _data = fixture()
