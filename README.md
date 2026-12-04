@@ -11,8 +11,10 @@ No confundir la descarga pública `preview` con el motor experimental Play!.
 - Programa Windows con biblioteca, favoritos, búsqueda y carátulas PNG/GIF locales.
 - Inicio de un juego ISO con `Play.exe --disc archivo.iso`.
 - Inicio de homebrew PS2 ELF con `Play.exe --elf archivo.elf`.
-- Detecta Play! en `engine/play/Play.exe` (GPU nativa) y
-  `engine/play-mesa/Play.exe` (fallback Mesa local). No usa instalaciones de PCSX2.
+- El ZIP interno comprobado incluye `engine/play/Play.exe` para el modo nativo.
+  El lanzador también reconoce `engine/play-mesa/Play.exe` si se provee una
+  variante de diagnóstico, pero esa carpeta no se incluye en el ZIP verificado.
+  No usa instalaciones de PCSX2.
 - Perfiles de resolución interna: auto/velocidad 1x, equilibrado 2x,
   calidad 4x, ultra 8x para OpenGL con GPU nativa.
 - Mesa (renderizado software CPU) limitado a 1x, para no forzar escalado costoso.
@@ -24,19 +26,17 @@ No confundir la descarga pública `preview` con el motor experimental Play!.
 
 ## Lo que está probado y lo que NO
 
-La CI de Windows comprueba bibliotecas, argumentos de ejecución, perfiles,
-construcción del motor Play!, arranque de su interfaz y empaquetado.
-El flujo `.github/workflows/play-engine.yml` también ejecuta una prueba
-con `cubes_demo.elf`, software casero de PS2 MIT de
-[glampert/ps2-homebrew](https://github.com/glampert/ps2-homebrew),
-revision `602441a6877a3136709d6320664340d52e3027a1`, comprobado por Git SHA.
-El ELF no se incluye en los paquetes de PS2 Studio.
+La [CI del 4 de diciembre](https://github.com/kiikoo1995-ops/ps2-studio-windows/actions/runs/47332755535)
+confirmó un fotograma real de `cubes_demo.elf`, homebrew MIT de
+[glampert/ps2-homebrew](https://github.com/glampert/ps2-homebrew), en Windows
+virtual con Mesa llvmpipe 25.2.0 y OpenGL 1×. El ELF y el controlador Mesa
+moderno de diagnóstico no están incluidos en el ZIP interno nativo.
+Vulkan se compiló; no está verificado en ejecución en Windows.
 
-**Las pruebas automáticas de compilación, ventana abierta o carga de ELF no
-demuestran FPS, ausencia de pantallas negras, audio, compatibilidad comercial,
-fluidez o estabilidad en una GPU de usuario.** No publicar la versión
-independiente hasta completar pruebas de renderizado, mandos y compatibilidad,
-además de revisar las licencias de las bibliotecas distribuidas.
+El resultado no demuestra GPU nativa, ritmo de imagen, alta resolución,
+sonido, mandos, estabilidad prolongada ni compatibilidad comercial. El
+[registro de aceptación](docs/PLAY_RELEASE_ACCEPTANCE.md) incluye métricas,
+hash del ZIP inspeccionado y las verificaciones que faltan.
 
 ## Ejecutar la integración experimental
 
@@ -67,7 +67,7 @@ Consulta [NOTICE.md](NOTICE.md) y el texto legal integrado
 está afiliada a Sony. La distribución del código frontal sigue siendo MIT.
 No se incluyen ROMs, juegos, BIOS ni carátulas comerciales. Presupuesto: 0 €.
 
-**Pendiente para release:** revisar dependencias/avisos de Qt y Mesa, validar
-capturas reales de homebrew y FPS sobre hardware Windows, comprobar controles,
-sonido y errores con archivos propios. No fusionar el PR #7 ni reemplazar
-la versión `preview` sin esas verificaciones.
+**Pendiente para publicación:** verificar desde el ZIP extraído el arranque en
+Windows limpio sin PCSX2 y el renderizado sobre GPU nativa, medir ritmo de
+imagen, comprobar controles y sonido, y cerrar la revisión de licencias.
+No sustituir la versión `preview` con un artefacto interno.
