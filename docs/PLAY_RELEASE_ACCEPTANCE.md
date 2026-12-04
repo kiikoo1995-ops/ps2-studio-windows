@@ -6,7 +6,7 @@ Estado: **prueba interna de Play!, no publicación aprobada.** La descarga públ
 
 - [Compilación experimental 47332755535](https://github.com/kiikoo1995-ops/ps2-studio-windows/actions/runs/47332755535), commit `d4f5cbfeca176572a15094d398cac707aeb972e4`, Windows Server 2022 x64 virtual, Qt 5.15.2, CPython 3.12.10, PyInstaller 6.22.3.
 - [Diagnóstico Windows](https://github.com/kiikoo1995-ops/ps2-studio-windows/actions/runs/47332755535/artifacts/15840076309): Cubes Demo (homebrew MIT) produjo un fotograma real de 970 × 589, con 3387 de 4050 muestras iluminadas y 157 colores. OpenGL software Mesa llvmpipe 25.2.0, escala interna 1×. El contador de la máquina virtual emulada promedió 58,0 FPS en 34 muestras; **no** es una medida de ritmo de fotogramas, GPU nativa, alta resolución, fluidez de juegos, sonido o mandos. El control visual Linux y 45 pruebas unitarias también pasaron. Vulkan se compiló; no se verificó su renderizado en Windows.
-- [Artefacto interno](https://github.com/kiikoo1995-ops/ps2-studio-windows/actions/runs/47332755535/artifacts/15841515894): dentro del archivo de Actions, el ZIP que se valida es `PS2Studio-Play-internal.zip`. SHA-256 calculado de sus bytes, coincidente con CI: `98509891751613f52bc57188c79c585fc52550d3847d5dbff5d9d10ec3a9e04c`. El ZIP contiene 23 ficheros, incluido `PS2Studio.exe` y `engine/play/Play.exe` x64. No se encontraron binarios PCSX2, BIOS, medios de juegos ni ELF dentro de ese ZIP. Esto es comprobación de contenido, no arranque del paquete nativo extraído.
+- [Artefacto interno](https://github.com/kiikoo1995-ops/ps2-studio-windows/actions/runs/47332755535/artifacts/15841515894): dentro del archivo de Actions, el ZIP que se valida es `PS2Studio-Play-internal.zip`. SHA-256 calculado de sus bytes, coincidente con CI: `98509891751613f52bc57188c79c585fc52550d3847d5dbff5d9d10ec3a9e04c`. El ZIP contiene 24 ficheros, incluido `PS2Studio.exe` y `engine/play/Play.exe` x64. No se encontraron binarios PCSX2, BIOS, medios de juegos ni ELF dentro de ese ZIP. Esto es comprobación de contenido, no arranque del paquete nativo extraído.
 - El ZIP no contiene `engine/play-mesa` ni los dos binarios app-local `opengl32.dll` y `libgallium_wgl.dll` usados para el diagnóstico moderno. Sí contiene el `opengl32sw.dll` antiguo de Qt. No extrapolar al ZIP ni a ese fallback el resultado con Mesa 25.2.0.
 
 ## Inventario y bloqueos de redistribución
@@ -20,6 +20,16 @@ Estado: **prueba interna de Play!, no publicación aprobada.** La descarga públ
 | `libEGL.dll`, `libGLESv2.dll`, `opengl32sw.dll`, `D3Dcompiler_47.dll` externos | Identificar versiones/origen y avisos exactos de ANGLE, Mesa/LLVM y Microsoft, o retirarlos si el candidato supera las pruebas sin ellos. No incorporar el Mesa moderno de diagnóstico sin su propia revisión. |
 
 El único fichero de licencia externo dentro del ZIP inspeccionado es `Play-LICENSE.txt`. El contenedor del frontal tiene 995 entradas: eso no equivale a 995 dependencias. El inventario debe cubrir también dependencias empotradas y archivos sin extensión de licencia. Referencias de origen: [licencias de Qt](https://doc.qt.io/qt-6/licensing.html) (confirmar las de cada módulo exacto de Qt 5.15.2), [PyInstaller](https://pyinstaller.org/en/stable/license.html), [licencia de Python 3.12](https://docs.python.org/3.12/license.html), [redistribución de runtimes de Microsoft](https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files) y [DirectX SDK](https://learn.microsoft.com/en-us/windows/desktop/directx-sdk--august-2009-).
+
+
+### Comprobación automática
+
+```powershell
+python tools/audit_play_package.py PS2Studio-Play-internal.zip --inventory-only --expected-qt 5.15.2.0 --expected-python 312
+python tools/audit_play_package.py PS2Studio-Play-candidate.zip --qt-root `$env:QT_ROOT_DIR --expected-qt 5.15.2.0 --expected-python 312
+```
+
+La primera orden no extrae ni ejecuta contenido. Para el candidato, omite `--inventory-only`: la revisión falla si faltan el MIT raíz, `NOTICE.md` o `licenses/THIRD_PARTY.json`, si un binario carece de atribución, o si un aviso declarado no se incluye. `--qt-root` compara por SHA-256 cada DLL de Qt y cada plugin conservado contra `bin`/`plugins` del SDK instalado. No basta con pasar la comprobación: la revisión humana cubre licencias empotradas, exactitud de fuente y pruebas de arranque. Véase [índice de textos ya preparados](../licenses/README.md).
 
 ## Puertas de aceptación para el candidato final
 
